@@ -142,7 +142,8 @@ pub fn is_sensitive_app(app: &str) -> bool {
         "1password", "bitwarden", "lastpass", "dashlane", "keepassxc", "keeper", "enpass", "passwords",
         "keychain access", "messages", "facetime", "photos", "whatsapp", "signal", "telegram", "health",
     ];
-    let name = app.to_ascii_lowercase();
+    // Some apps (WhatsApp) put an invisible mark in front of their name.
+    let name: String = app.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
     APPS.iter().any(|a| name == *a || name.starts_with(&format!("{a} ")))
 }
 
@@ -179,6 +180,13 @@ fn host_of(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn invisible_marks_do_not_hide_a_sensitive_app() {
+        assert!(super::is_sensitive_app("\u{200e}WhatsApp"));
+        assert!(super::is_sensitive_app("1Password 7"));
+        assert!(!super::is_sensitive_app("Ghostty"));
+    }
+
     use super::{host_of, is_private_title, is_sensitive_app, page_of};
 
     #[test]
