@@ -21,13 +21,16 @@ on the server, so it can be tuned and re-applied to past data.
 
 ## How time gets a project
 
-A project is a set of rules over what was in front during a minute. First match wins:
+Every repository or folder people work in gets a project by itself, so nothing has to be set up
+first. A project is a set of rules over what was in front during a minute. First match wins:
 
 1. a correction made by hand,
 2. the repository or folder (terminal, editor, Claude Code session, commit),
 3. the page address, then the window title (a Slack channel, an admin panel, a document), then the
    site, then the app,
-4. a detour of up to 10 minutes between two stretches of one project stays with that project.
+4. the project's name turning up in the folder, page address or window title ("slab-dynasty-web",
+   `github.com/Slab-Dynasty/...` and "Slab Dynasty" are one project),
+5. a detour of up to 10 minutes between two stretches of one project stays with that project.
 
 Whatever is left shows up as Unsorted on the Projects page, grouped by what it was. Picking a project
 for a group saves a rule, and because sorting runs on the server from raw minutes, past time is
@@ -46,6 +49,7 @@ company payroll.
 | App and window title in front | Screenshots or anything drawn on the screen |
 | In a browser: site and page path (Mac), without the query string | Page contents; anything in a private window |
 | Folder or repository the front terminal is working in (Mac) | File contents |
+| Project and thread named in the header of a T3 Code window (Mac) | The conversation, the thread list, anything else in the window |
 | Whether the microphone is in use (to notice calls) | Sound |
 | Claude Code usage: prompt times, project folder, model, tokens | Claude prompts, replies or code |
 | The person's own commits: time, repository, size, subject line | Diffs or file contents |
@@ -79,7 +83,7 @@ cd apps/desktop && pnpm tauri dev
 cd apps/desktop/src-tauri && cargo test --workspace
 
 # full walkthrough in a real browser against a local copy: sign up, add people, invite,
-# connect computers, upload work, payroll, employee view, permissions (80 checks)
+# connect computers, upload work, payroll, employee view, permissions (113 checks)
 pnpm --filter @openstaff/web e2e http://localhost:3000
 ```
 
