@@ -35,6 +35,8 @@ export interface ProjectRow {
   rateCents: number;
   /** A company project seen from a person's own pages: shown, not theirs to change. */
   shared: boolean;
+  /** Made by the system from a repository it saw. */
+  auto: boolean;
   minutes: number;
   /** Counted minutes by how they were backed up. */
   active: number;
@@ -100,7 +102,7 @@ export async function projectReport(scope: Scope, range: Range): Promise<Project
     visible.map((p) => [
       p.id,
       {
-        id: p.id, name: p.name, color: p.color, clientId: p.clientId, rateCents: p.rateCents, shared: !mineIds.has(p.id),
+        id: p.id, name: p.name, color: p.color, clientId: p.clientId, rateCents: p.rateCents, auto: p.auto, shared: !mineIds.has(p.id),
         minutes: 0, active: 0, grace: 0, claude: 0, meeting: 0, background: 0,
         byMember: new Map(), byDay: new Map(), keys: 0, prompts: 0, tokens: 0, commits: 0, added: 0, removed: 0,
       },

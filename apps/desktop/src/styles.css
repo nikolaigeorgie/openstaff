@@ -43,3 +43,32 @@ footer { margin-top: auto; font-size: 11px; }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); cursor: pointer; }
 .check input { width: auto; margin-top: 2px; }
 .small { font-size: 12px; }
+header > div { display: flex; flex-direction: column; min-width: 0; }
+header { align-items: center; }
+.org { font-size: 12px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); border: 1px solid var(--border);
+  background: var(--surface); padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.pill.paused i { background: var(--paused); }
+.split { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.now { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12.5px; display: flex; gap: 6px; align-items: center; }
+.now span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); white-space: nowrap; }
+.tag.none { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+.block { display: flex; flex-direction: column; gap: 10px; }
+h2 { font-size: 12px; font-weight: 550; color: var(--muted); margin: 0; text-transform: none; }
+ul { list-style: none; margin: 0; padding: 0; }
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.line { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name span { overflow: hidden; text-overflow: ellipsis; }
+.time { font-variant-numeric: tabular-nums; color: var(--muted); flex-shrink: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+.bar { height: 4px; border-radius: 999px; background: var(--border); margin-top: 5px; overflow: hidden; }
+.bar div { height: 100%; border-radius: 999px; background: var(--muted); }
+.unsorted .name { color: var(--muted); }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.list .name { display: block; }
+.about { margin: 0; }
+.about summary { margin-bottom: 10px; }
+.about[open] summary { color: var(--text); }

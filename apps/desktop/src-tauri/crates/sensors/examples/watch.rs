@@ -9,7 +9,7 @@ fn main() {
     // Probe one app by process id: cargo run -p sensors --example watch 0 <pid> <app name>
     if let Some(pid) = std::env::args().nth(2).and_then(|a| a.parse::<i32>().ok()) {
         let app = std::env::args().nth(3).unwrap_or_default();
-        println!("pid {pid}: title={:?} dir={:?}", sensors::window_title(&app, pid), sensors::working_dir(pid));
+        println!("pid {pid}: title={:?} dir={:?} thread={:?}", sensors::window_title(&app, pid), sensors::working_dir(pid), sensors::agent_thread(pid));
         if sensors::is_browser(&app) {
             println!("tab={:?}", sensors::browser_tab(&app));
         }

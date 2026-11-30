@@ -49,6 +49,8 @@ struct Status {
     member: Option<String>,
     org: Option<String>,
     today_minutes: i64,
+    /// Today by project and by what was open, as the server last answered.
+    today: Option<serde_json::Value>,
     paused: bool,
     server: String,
     version: &'static str,
@@ -69,6 +71,7 @@ fn status(shared: &Shared) -> Status {
         member: store.get("member"),
         org: store.get("org"),
         today_minutes: store.get("today_minutes").and_then(|v| v.parse().ok()).unwrap_or(0),
+        today: store.get("today_json").and_then(|v| serde_json::from_str(&v).ok()),
         paused: shared.paused.load(Ordering::Relaxed),
         server: store.get("server").unwrap_or_else(|| DEFAULT_SERVER.to_string()),
         version: env!("CARGO_PKG_VERSION"),
@@ -160,6 +163,7 @@ fn connect_now(app: &AppHandle, code: String, server: Option<String>) -> Result<
     // Only activity from this moment on is recorded, never what happened before joining.
     store.set("connected_at", &chrono::Utc::now().timestamp().to_string());
     store.del("today_minutes");
+    store.del("today_json");
     store.set("token", token);
     let _ = app.autolaunch().enable();
     if !sensors::titles_allowed() {

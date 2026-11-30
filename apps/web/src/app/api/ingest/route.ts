@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { deviceFromRequest } from "@/lib/auth";
+import { ensureProjects } from "@/lib/auto";
 import { todaySummary } from "@/lib/today";
 
 const count = z.number().int().min(0).max(1_000_000);
@@ -119,6 +120,11 @@ export async function POST(req: Request) {
       .values(commits.slice(i, i + 500).map((r) => ({ memberId: auth.member.id, ...r })))
       .onConflictDoNothing();
   }
+
+  // Every repository worked in gets a project, so the time is sorted without any setting up.
+  await ensureProjects(auth.org.id, [...minutes.map((r) => r.repo), ...claude.map((r) => r.project), ...commits.map((r) => r.repo)]).catch((e) =>
+    console.error("ensureProjects", e),
+  );
 
   await db
     .update(schema.devices)

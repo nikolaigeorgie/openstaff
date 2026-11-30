@@ -390,10 +390,10 @@ const rowOf = (pg, name) => pg.evaluate((name) => [...document.querySelectorAll(
 await go(page, "/projects");
 body = await text(page);
 
-check("projects: unsorted lists the repo, site, Slack channel, call app and editor window", ["slabdynasty", "admin.nami.com", "Slack · #nami-dev (Acme)", "zoom.us · Zoom Meeting", "Cursor · sidegig"].every((l) => body.includes(l)));
+check("projects: unsorted lists the site, Slack channel, call app and editor window", ["admin.nami.com", "Slack · #nami-dev (Acme)", "zoom.us · Zoom Meeting", "Cursor · sidegig"].every((l) => body.includes(l)));
 await shot(page, "14-projects-unsorted");
-await sortRow(page, "slabdynasty", "New project");
-check("projects: repo becomes a project, short Finder detour carried in (40+5+10)", (await rowOf(page, "slabdynasty")).includes("0h 55m"), await rowOf(page, "slabdynasty"));
+check("projects: a repo becomes a project by itself, short Finder detour carried in (40+5+10)", (await rowOf(page, "Slabdynasty")).includes("0h 55m") && (await rowOf(page, "Slabdynasty")).includes("Found automatically"), await rowOf(page, "Slabdynasty"));
+check("projects: the repo is not left under unsorted", !/\nslabdynasty\nFolder or repository/.test(body));
 check("projects: Finder detour no longer unsorted", !(await text(page)).includes("Finder"));
 
 await go(page, "/invoices");
@@ -409,12 +409,11 @@ await sortRow(page, "admin.nami.com", "Nami Panel");
 await sortRow(page, "Slack · #nami-dev (Acme)", "Nami Panel");
 await sortRow(page, "zoom.us · Zoom Meeting", "Nami Panel");
 let nami = await rowOf(page, "Nami Panel");
+check("projects: a hand-made project takes over the automatic one of the same name", (await page.$$eval("tbody tr", (rows) => rows.filter((r) => r.innerText.trim().startsWith("Nami Panel")).length)) === 1 && !(await rowOf(page, "Nami Panel")).includes("Found automatically"));
 check("projects: site + Slack channel + call add up to 1h 05m, worth $108.33", nami.includes("1h 05m") && nami.includes("$108.33"), nami);
 // A repo rule added by hand on the project page
 await page.evaluate(() => [...document.querySelectorAll("tbody a")].find((a) => a.innerText === "Nami Panel").click());
 await page.waitForNavigation({ waitUntil: "networkidle0" });
-await page.type("#r-match", "nami-panel");
-await clickText(page, "button", "Add rule");
 body = await text(page);
 check("project page: rules listed, Claude prompts and solo time shown", body.includes("nami-panel") && body.includes("2 prompts") && body.includes("0h 10m working alone"), body.match(/Claude\s+.*\n.*\n.*/)?.[0]);
 check("project page: what the time was", body.includes("Slack · #nami-dev (Acme)") && body.includes("zoom.us · Zoom Meeting"));
@@ -422,7 +421,7 @@ await shot(page, "15-project-detail");
 await go(page, "/projects");
 nami = await rowOf(page, "Nami Panel");
 check("projects: parallel Claude session is shown but not billed twice", nami.includes("1h 05m") && nami.includes("+0h 10m Claude alone"), nami);
-const slab = await rowOf(page, "slabdynasty");
+const slab = await rowOf(page, "Slabdynasty");
 check("projects: commits and Claude prompts land on the repo's project", /\b1 \+10 \/ -2/.test(slab) && slab.includes("Leo 0h 55m"), slab);
 body = await text(page);
 check("projects: only the side project is left unsorted", body.includes("Cursor · sidegig") && !body.includes("Finder") && !/admin\.nami\.com\n/.test(body));

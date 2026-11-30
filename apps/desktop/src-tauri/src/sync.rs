@@ -48,6 +48,8 @@ fn remember_today(shared: &Shared, reply: &Value) {
     if let Some(minutes) = reply["verifiedMinutes"].as_i64() {
         shared.store.set("today_minutes", &minutes.to_string());
         shared.store.set("today_day", reply["day"].as_str().unwrap_or(""));
+        // The whole answer, so the window can show the day by project without asking again.
+        shared.store.set("today_json", &reply.to_string());
     }
 }
 

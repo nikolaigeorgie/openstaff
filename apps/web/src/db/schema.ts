@@ -20,6 +20,8 @@ export const orgs = pgTable("orgs", {
   /** First day of a pay period (YYYY-MM-DD). Periods repeat every `periodDays` from here. */
   periodAnchor: text("period_anchor").notNull(),
   periodDays: integer("period_days").notNull().default(14),
+  /** Repositories whose automatic project was deleted. They are not turned into a project again. */
+  ignoredRepos: jsonb("ignored_repos").$type<string[]>().notNull().default([]),
   createdAt: createdAt(),
 });
 
@@ -207,6 +209,8 @@ export const projects = pgTable(
     color: text("color").notNull().default("#3b82f6"),
     /** What the client is billed per hour. */
     rateCents: integer("rate_cents").notNull().default(0),
+    /** Made by the system from a repository it saw being worked in, not by a person. */
+    auto: boolean("auto").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("projects_org_idx").on(t.orgId)],

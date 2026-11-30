@@ -106,3 +106,34 @@ describe("contextKey", () => {
     expect(contextKey(rec(0, {}))).toBeNull();
   });
 });
+
+describe("project names", () => {
+  it("reduces differently written names to one stem", async () => {
+    const { projectStem, projectTitle } = await import("./attribute");
+    expect(projectStem("slab-dynasty-web")).toBe("slabdynasty");
+    expect(projectStem("Slab Dynasty")).toBe("slabdynasty");
+    expect(projectStem("bagbot.gg (LEON)")).toBe("bagbot");
+    expect(projectStem("web")).toBe("web");
+    expect(projectTitle("slab-dynasty-mobile")).toBe("Slab Dynasty");
+    expect(projectTitle("openstaff")).toBe("Openstaff");
+  });
+
+  it("sorts time by a project's name when no rule matches", () => {
+    const names = [{ projectId: "slab", stem: "slabdynasty" }, { projectId: "bag", stem: "bagbot" }, { projectId: "short", stem: "api" }];
+    const v = attributeMinutes(
+      verifyMinutes([
+        rec(0, { app: "Chrome", domain: "github.com", path: "/Slab-Dynasty/slab-dynasty-web" }),
+        rec(1, { app: "SlabOps", title: "slab-dynasty-web / Portfolio blockers" }),
+        rec(2, { app: "Chrome", domain: "bagbot.gg", path: "/admin/users" }),
+        rec(3, { app: "T3 Code (Nightly)", repo: "bagbot.gg (LEON)" }),
+        rec(4, { app: "Chrome", domain: "x.com", path: "/home/api" }),
+        rec(5, { app: "Ghostty", repo: "nami-panel" }),
+      ]),
+      rules,
+      [],
+      { carryMinutes: 0, names },
+    );
+    expect(v.map((m) => m.projectId)).toEqual(["slab", "slab", "bag", "bag", null, "nami"]);
+    expect(v.map((m) => m.via)).toEqual(["name", "name", "name", "name", null, "rule"]);
+  });
+});

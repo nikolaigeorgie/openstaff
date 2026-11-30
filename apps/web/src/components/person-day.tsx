@@ -1,4 +1,4 @@
-import { addDays, contextKey, dayOfMinute } from "@openstaff/core";
+import { addDays, dayOfMinute } from "@openstaff/core";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getScope, scopeProjects } from "@/lib/scope";
@@ -7,7 +7,7 @@ import Link from "next/link";
 import { addAdjustment, assignTime, deleteAdjustment } from "@/app/actions";
 import type { Member, Org } from "@/lib/auth";
 import { clock, compact, hm, longDay } from "@/lib/format";
-import { dayReport, worked, type SortedMinute, type Usage } from "@/lib/report";
+import { dayReport, thingLabel, worked, type SortedMinute, type Usage } from "@/lib/report";
 import { Legend, Timeline } from "./timeline";
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -20,7 +20,8 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-function Bars({ title, rows, empty }: { title: string; rows: Usage[]; empty: string }) {
+/** A list of apps or sites, each with what it was open on underneath. */
+function Groups({ title, rows, empty }: { title: string; rows: Usage[]; empty: string }) {
   const max = Math.max(1, ...rows.map((r) => r.minutes));
   return (
     <section className="card p-5">
@@ -28,18 +29,33 @@ function Bars({ title, rows, empty }: { title: string; rows: Usage[]; empty: str
       {rows.length === 0 ? (
         <p className="mt-3 text-sm text-muted">{empty}</p>
       ) : (
-        <ul className="mt-3 space-y-2">
-          {rows.slice(0, 12).map((r) => (
-            <li key={r.name} className="text-sm">
-              <div className="flex justify-between gap-3">
-                <span className="truncate">{r.name}</span>
-                <span className="num shrink-0 text-muted">{hm(r.minutes)}</span>
-              </div>
-              <div className="mt-1 h-1.5 rounded-full bg-bg">
-                <div className="h-1.5 rounded-full bg-active" style={{ width: `${(r.minutes * 100) / max}%` }} />
-              </div>
-            </li>
-          ))}
+        <ul className="mt-3 space-y-3.5">
+          {rows.slice(0, 8).map((r) => {
+            const children = r.children ?? [];
+            return (
+              <li key={r.name} className="text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="truncate font-medium">{r.name}</span>
+                  <span className="num shrink-0">{hm(r.minutes)}</span>
+                </div>
+                <div className="mt-1 h-1 rounded-full bg-bg">
+                  <div className="h-1 rounded-full bg-active" style={{ width: `${(r.minutes * 100) / max}%` }} />
+                </div>
+                {children.length > 0 && (
+                  <ul className="mt-1.5 space-y-0.5 border-l border-border pl-3">
+                    {children.slice(0, 4).map((c) => (
+                      <li key={c.name} className="flex justify-between gap-3 text-xs text-muted">
+                        <span className="truncate" title={c.name}>{c.name}</span>
+                        <span className="num shrink-0">{hm(c.minutes)}</span>
+                      </li>
+                    ))}
+                    {children.length > 4 && <li className="text-xs text-muted">and {children.length - 4} more</li>}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+          {rows.length > 8 && <li className="text-xs text-muted">and {rows.length - 8} more, {hm(rows.slice(8).reduce((n, r) => n + r.minutes, 0))} in all</li>}
         </ul>
       )}
     </section>
@@ -66,7 +82,7 @@ function blocks(minutes: SortedMinute[]): Block[] {
     if (!same) out.push(b);
     b.toM = v.m + 1;
     b.minutes++;
-    const label = contextKey(v)?.label;
+    const label = thingLabel(v);
     if (label) b.labels.set(label, (b.labels.get(label) ?? 0) + 1);
   }
   return out;
@@ -100,11 +116,17 @@ export async function PersonDay({
   const colors = new Map([...known.values()].map((p) => [p.id, p.color]));
   const list = blocks(r.minutes);
   const perProject = new Map<string, number>();
+  const madeOf = new Map<string, Map<string, number>>();
   for (const b of list) {
     const key = b.personal && !reveal ? "personal" : b.projectId && known.has(b.projectId) ? b.projectId : "unsorted";
     perProject.set(key, (perProject.get(key) ?? 0) + b.minutes);
+    if (key === "personal") continue;
+    const parts = madeOf.get(key) ?? new Map<string, number>();
+    for (const [label, n] of b.labels) parts.set(label, (parts.get(label) ?? 0) + n);
+    madeOf.set(key, parts);
   }
-  const projectRows = [...perProject.entries()].sort((a, b) => b[1] - a[1]);
+  // Unsorted goes last however big it is: the sorted projects are the answer, it is the leftover.
+  const projectRows = [...perProject.entries()].sort((a, b) => Number(a[0] === "unsorted") - Number(b[0] === "unsorted") || b[1] - a[1]);
   const maxProject = Math.max(1, ...projectRows.map(([, n]) => n));
   const adjusted = r.adjustments.reduce((n, a) => n + a.minutes, 0);
   const idleShare = r.totals.verifiedMinutes + r.totals.idleMinutes;
@@ -169,18 +191,26 @@ export async function PersonDay({
           {projectRows.length === 0 ? (
             <p className="mt-3 text-sm text-muted">No time worked on this day.</p>
           ) : (
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-3 space-y-3.5">
               {projectRows.map(([key, n]) => {
                 const p = known.get(key);
                 return (
                   <li key={key} className="text-sm">
                     <div className="flex justify-between gap-3">
-                      <span className="truncate">{p?.name ?? (key === "personal" ? "Own projects (private)" : "Unsorted")}</span>
-                      <span className="num shrink-0 text-muted">{hm(n)}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: p?.color ?? (key === "personal" ? "var(--personal)" : "var(--idle)") }} />
+                        <span className="truncate font-medium">{p?.name ?? (key === "personal" ? "Own projects (private)" : "Not sorted yet")}</span>
+                      </span>
+                      <span className="num shrink-0">{hm(n)}</span>
                     </div>
-                    <div className="mt-1 h-1.5 rounded-full bg-bg">
-                      <div className="h-1.5 rounded-full" style={{ width: `${(n * 100) / maxProject}%`, background: p?.color ?? (key === "personal" ? "var(--personal)" : "var(--idle)") }} />
+                    <div className="mt-1 h-1 rounded-full bg-bg">
+                      <div className="h-1 rounded-full" style={{ width: `${(n * 100) / maxProject}%`, background: p?.color ?? (key === "personal" ? "var(--personal)" : "var(--idle)") }} />
                     </div>
+                    {madeOf.get(key) && (
+                      <p className="mt-1 truncate text-xs text-muted">
+                        {[...madeOf.get(key)!.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([l]) => l).join(" · ")}
+                      </p>
+                    )}
                   </li>
                 );
               })}
@@ -225,8 +255,8 @@ export async function PersonDay({
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Bars title="Apps and what they were open on" rows={r.apps} empty="No app activity recorded." />
-        <Bars title="Websites and pages" rows={r.sites} empty="No browser activity recorded." />
+        <Groups title="Apps and what they were open on" rows={r.apps} empty="No app activity recorded." />
+        <Groups title="Websites and pages" rows={r.sites} empty="No browser activity recorded." />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">

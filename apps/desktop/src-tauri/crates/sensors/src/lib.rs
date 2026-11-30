@@ -107,6 +107,15 @@ pub fn window_title(app: &str, pid: i32) -> Option<String> {
     Some(title.chars().take(200).collect())
 }
 
+/// Project and thread named in the header of an agent app (T3 Code and apps built on it), for
+/// apps that show the same window title whatever is open. Reads that header and nothing else.
+pub fn agent_thread(pid: i32) -> Option<(String, Option<String>)> {
+    let (project, thread) = os::agent_thread(pid)?;
+    let clip = |s: String| s.trim().chars().take(120).collect::<String>();
+    let project = clip(project);
+    (!project.is_empty()).then(|| (project, thread.map(clip).filter(|t| !t.is_empty())))
+}
+
 /// Whether the system lets this app read window titles (macOS asks the person once).
 pub fn titles_allowed() -> bool {
     os::titles_allowed()

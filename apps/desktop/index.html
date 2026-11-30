@@ -9,12 +9,8 @@
   </head>
   <body>
     <main>
-      <header>
-        <span class="brand">Open Staff</span>
-        <span class="org" id="org"></span>
-      </header>
-
       <section id="setup" hidden>
+        <header><span class="brand">Open Staff</span></header>
         <h1>Connect this computer</h1>
         <p class="muted">Paste the code from your invite link. You only do this once.</p>
         <form id="connect">
@@ -30,29 +26,56 @@
       </section>
 
       <section id="main" hidden>
-        <p class="muted" id="hello"></p>
+        <header>
+          <div>
+            <span class="brand" id="hello"></span>
+            <span class="org" id="org"></span>
+          </div>
+          <span class="pill" id="pill"><i></i><span id="pill-text">Recording</span></span>
+        </header>
+
         <div class="today">
           <span class="num" id="today">0h 00m</span>
           <span class="muted" id="state">counted today</span>
+          <div class="split" id="split" hidden></div>
+          <p class="now" id="now" hidden></p>
         </div>
-        <div class="row">
-          <button id="pause" class="quiet">Pause for private time</button>
-          <button id="mine" class="quiet">See what is recorded</button>
-        </div>
+
         <div class="notice" id="titles" hidden>
           <p>To sort your time into projects by itself, Open Staff reads the title of the window in front. macOS needs your OK for that.</p>
           <button id="allow-titles" class="quiet">Allow in System Settings</button>
         </div>
-        <label class="check" id="assist-row" hidden>
-          <input type="checkbox" id="assist" />
-          <span>Let Claude on this computer suggest projects for unsorted time, once a day. It sees names of folders, sites and windows, under your own Claude account. You approve every suggestion.</span>
-        </label>
-        <p class="muted small" id="assist-note" hidden></p>
-        <div class="facts">
-          <p><strong>Recorded:</strong> how much you type and click (counts only); the app, window title, site and page address in front; the folder you work in; whether you are on a call; Claude Code usage; and your commits.</p>
-          <p><strong>Never recorded:</strong> what you type, your screen, sound, page contents, private browser windows, or your Claude conversations.</p>
-          <p>There is no timer to start. Time counts while you work and stops when you stop. You can close this window; Open Staff stays in your menu bar or tray.</p>
+
+        <div class="block" id="projects-block" hidden>
+          <h2>Today by project</h2>
+          <ul class="bars" id="projects"></ul>
         </div>
+
+        <div class="block" id="things-block" hidden>
+          <h2>What it was</h2>
+          <ul class="list" id="things"></ul>
+        </div>
+
+        <p class="muted small" id="empty" hidden>Nothing counted yet today. Time appears here a minute or two after you start working.</p>
+
+        <div class="row">
+          <button id="pause" class="quiet">Pause for private time</button>
+          <button id="mine" class="quiet">Open full view</button>
+        </div>
+
+        <details class="about">
+          <summary>What is recorded, and settings</summary>
+          <div class="facts">
+            <label class="check" id="assist-row" hidden>
+              <input type="checkbox" id="assist" />
+              <span>Let Claude on this computer suggest projects for unsorted time, once a day. It sees names of folders, sites and windows, under your own Claude account. You approve every suggestion.</span>
+            </label>
+            <p class="small" id="assist-note" hidden></p>
+            <p><strong>Recorded:</strong> how much you type and click (counts only); the app, window title, site and page address in front; the project and thread open in a coding app; the folder you work in; whether you are on a call; Claude Code usage; and your commits.</p>
+            <p><strong>Never recorded:</strong> what you type, your screen, sound, page contents, private browser windows, or your Claude conversations.</p>
+            <p>There is no timer to start. Time counts while you work and stops when you stop. You can close this window; Open Staff stays in your menu bar or tray.</p>
+          </div>
+        </details>
       </section>
 
       <p id="error" class="error" role="alert" hidden></p>

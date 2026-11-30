@@ -90,7 +90,7 @@ export async function ProjectsView({ scope, from, to }: { scope: Scope; from?: s
       <section className="space-y-3">
         {report.rows.length === 0 ? (
           <p className="card p-6 text-sm text-muted">
-            No projects yet. Make one below, or pick a line under Unsorted time and turn it into a project.
+            No projects yet. One appears by itself for every repository people work in. You can also make one below, or turn a line under Unsorted time into a project.
           </p>
         ) : (
           <div className="card overflow-x-auto">
@@ -116,7 +116,7 @@ export async function ProjectsView({ scope, from, to }: { scope: Scope; from?: s
                         {r.shared ? <span>{r.name}</span> : <Link className="hover:text-accent" href={`${scope.base}/projects/${r.id}?from=${range.from}&to=${range.to}`}>{r.name}</Link>}
                       </span>
                       <span className="block pl-[18px] text-xs text-muted">
-                        {r.shared ? `${scope.org.name} project` : (r.clientId && clientName.get(r.clientId)) || "No client"}
+                        {r.shared ? `${scope.org.name} project` : (r.clientId && clientName.get(r.clientId)) || (r.auto ? "Found automatically · no client yet" : "No client")}
                       </span>
                     </td>
                     <td className="td num text-right font-medium">
@@ -166,7 +166,7 @@ export async function ProjectsView({ scope, from, to }: { scope: Scope; from?: s
         <div>
           <h2 className="font-medium">Unsorted time</h2>
           <p className="text-sm text-muted">
-            Say once where each of these belongs. It is saved as a rule, so past and future time like it sorts itself.
+            Time in a repository, or with a project's name in the page address or window title, sorts itself. What is left is here: say once where it belongs and past and future time like it follows.
           </p>
         </div>
         {report.unsorted.length === 0 ? (

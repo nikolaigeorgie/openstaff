@@ -6,6 +6,7 @@ interface Status {
   member: string | null;
   org: string | null;
   todayMinutes: number;
+  today: Today | null;
   paused: boolean;
   server: string;
   version: string;
@@ -16,8 +17,77 @@ interface Status {
   assistNote: string | null;
 }
 
+interface Today {
+  split?: { typing: number; reading: number; claude: number; calls: number };
+  projects?: { name: string; color: string | null; minutes: number; own: boolean }[];
+  things?: { label: string; minutes: number }[];
+  now?: { label: string | null; project: string | null } | null;
+}
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const hm = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+
+const short = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m` : `${minutes}m`);
+
+function el(tag: string, cls: string, text?: string) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function renderToday(s: Status) {
+  const t = s.today;
+  const split = t?.split;
+  const parts = split
+    ? ([["typing", split.typing], ["reading", split.reading], ["waiting on Claude", split.claude], ["on calls", split.calls]] as const).filter(([, n]) => n > 0)
+    : [];
+  $("split").hidden = parts.length === 0;
+  $("split").replaceChildren(...parts.map(([name, n]) => el("span", "", `${short(n)} ${name}`)));
+
+  const now = s.paused ? null : t?.now;
+  $("now").hidden = !now?.label;
+  $("now").replaceChildren();
+  if (now?.label) {
+    $("now").append(el("span", "muted", "Now  "), el("span", "", now.label));
+    $("now").append(el("span", now.project ? "tag" : "tag none", now.project ?? "not sorted"));
+  }
+
+  const projects = t?.projects ?? [];
+  const max = Math.max(1, ...projects.map((p) => p.minutes));
+  $("projects-block").hidden = projects.length === 0;
+  $("projects").replaceChildren(
+    ...projects.map((p) => {
+      const li = el("li", p.color ? "" : "unsorted");
+      const head = el("div", "line");
+      const name = el("span", "name");
+      const dot = el("i", "dot");
+      if (p.color) dot.style.background = p.color;
+      name.append(dot, el("span", "", p.own ? `${p.name} (yours)` : p.name));
+      head.append(name, el("span", "time", short(p.minutes)));
+      const bar = el("div", "bar");
+      const fill = el("div", "");
+      fill.style.width = `${(p.minutes * 100) / max}%`;
+      if (p.color) fill.style.background = p.color;
+      bar.append(fill);
+      li.append(head, bar);
+      return li;
+    }),
+  );
+
+  const things = t?.things ?? [];
+  $("things-block").hidden = things.length === 0;
+  $("things").replaceChildren(
+    ...things.map((x) => {
+      const li = el("li", "line");
+      const name = el("span", "name", x.label);
+      name.title = x.label;
+      li.append(name, el("span", "time", short(x.minutes)));
+      return li;
+    }),
+  );
+  $("empty").hidden = projects.length > 0 || s.todayMinutes > 0;
+}
 
 let current: Status | null = null;
 let localError: string | null = null;
@@ -27,7 +97,10 @@ function render(s: Status) {
   $("setup").hidden = s.connected;
   $("main").hidden = !s.connected;
   $("org").textContent = s.connected ? (s.org ?? "") : "";
-  $("hello").textContent = s.member ? `Hi ${s.member}` : "";
+  $("hello").textContent = s.member ?? "Open Staff";
+  $("pill").classList.toggle("paused", s.paused);
+  $("pill-text").textContent = s.paused ? "Paused" : "Recording";
+  renderToday(s);
   $("today").textContent = hm(s.todayMinutes);
   $("state").textContent = s.paused ? "Paused. Time is not being counted." : "counted today";
   $("today").parentElement!.classList.toggle("paused", s.paused);

@@ -26,7 +26,7 @@ export interface Assignment {
 
 export interface AttributedMinute extends VerifiedMinute {
   projectId: string | null;
-  via: "manual" | "rule" | "carry" | null;
+  via: "manual" | "rule" | "name" | "carry" | null;
   /** Other projects Claude was working on in this minute. Shown, never billed twice. */
   background: string[];
 }
@@ -69,17 +69,61 @@ function repoProject(sorted: Rule[], repo: string): string | null {
   return sorted.find((r) => r.field === "repo" && norm(r.match) === want)?.projectId ?? null;
 }
 
+/** Endings of a repository name that say what kind of thing it is, not which project. */
+const KINDS = new Set(["web", "app", "mobile", "api", "site", "frontend", "backend", "server", "client", "ios", "android", "desktop", "monorepo", "www"]);
+const DOMAIN_ENDING = /\.(com|gg|io|app|dev|net|org|co|ai|xyz|so|sh|us)$/;
+
+function nameWords(name: string): string[] {
+  const words = name.toLowerCase().replace(/\([^)]*\)/g, " ").trim().replace(DOMAIN_ENDING, "").split(/[^a-z0-9]+/).filter(Boolean);
+  while (words.length > 1 && KINDS.has(words[words.length - 1])) words.pop();
+  return words;
+}
+
+/**
+ * What a project is called once the decoration is gone: "slab-dynasty-web", "Slab Dynasty" and
+ * "slab_dynasty (staging)" are all "slabdynasty". Used to see that differently written things
+ * belong together.
+ */
+export function projectStem(name: string): string {
+  return nameWords(name).join("");
+}
+
+/** A readable project name for a repository or folder: "slab-dynasty-web" gives "Slab Dynasty". */
+export function projectTitle(name: string): string {
+  return nameWords(name).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+}
+
+/** A stem this short ("api", "web") would turn up inside unrelated words. */
+export const MIN_STEM = 5;
+
+export interface ProjectName {
+  projectId: string;
+  /** From `projectStem`. */
+  stem: string;
+}
+
+const squash = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+/** The project whose name turns up in any of these texts; the longest name wins. */
+function namedIn(names: ProjectName[], texts: (string | null | undefined)[]): string | null {
+  const hay = texts.map(squash).filter(Boolean);
+  if (hay.length === 0) return null;
+  return names.find((n) => hay.some((h) => h.includes(n.stem)))?.projectId ?? null;
+}
+
 export function attributeMinutes(
   minutes: VerifiedMinute[],
   rules: Rule[],
   assignments: Assignment[] = [],
-  opts: { carryMinutes: number } = { carryMinutes: 10 },
+  opts: { carryMinutes: number; names?: ProjectName[] } = { carryMinutes: 10 },
 ): AttributedMinute[] {
   const sorted = sortRules(rules);
+  const names = (opts.names ?? []).filter((n) => n.stem.length >= MIN_STEM).sort((a, b) => b.stem.length - a.stem.length);
+  const claudeProject = (p: string) => repoProject(sorted, p) ?? namedIn(names, [p]);
   // Later corrections win over earlier ones.
   const manual = [...assignments].reverse();
   const out: AttributedMinute[] = minutes.map((v) => {
-    const claude = (v.claudeProjects ?? []).map((p) => repoProject(sorted, p)).filter((p): p is string => !!p);
+    const claude = (v.claudeProjects ?? []).map(claudeProject).filter((p): p is string => !!p);
     let projectId: string | null = null;
     let via: AttributedMinute["via"] = null;
     const fixed = manual.find((a) => v.m >= a.fromM && v.m < a.toM);
@@ -88,12 +132,18 @@ export function attributeMinutes(
       via = "manual";
     } else {
       projectId = sorted.find((rule) => matches(rule, v))?.projectId ?? null;
-      // Nothing in front decides it: go by what Claude was doing for them, then by a commit.
-      if (!projectId) projectId = claude[0] ?? null;
-      if (!projectId) {
-        for (const repo of v.commitRepos ?? []) projectId ??= repoProject(sorted, repo);
-      }
       if (projectId) via = "rule";
+      // No rule: a project's name in the folder, the page address or the window title is enough.
+      if (!projectId) {
+        projectId = namedIn(names, [v.repo, v.domain ? v.domain + (v.path ?? "") : null, v.title]);
+        if (projectId) via = "name";
+      }
+      // Nothing in front decides it: go by what Claude was doing for them, then by a commit.
+      if (!projectId) {
+        projectId = claude[0] ?? null;
+        for (const repo of v.commitRepos ?? []) projectId ??= claudeProject(repo);
+        if (projectId) via = "rule";
+      }
     }
     return { ...v, projectId, via, background: [...new Set(claude)].filter((p) => p !== projectId) };
   });

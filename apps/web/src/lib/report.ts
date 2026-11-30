@@ -1,4 +1,6 @@
 import {
+  projectStem,
+  type ProjectName,
   addDays,
   dayOfMinute,
   minuteRangeOfDay,
@@ -33,6 +35,8 @@ export interface Sorting {
   projects: (typeof schema.projects.$inferSelect)[];
   rules: Map<string, Rule[]>;
   assignments: Map<string, Assignment[]>;
+  /** Project names to look for in what was in front, when no rule matches. */
+  names: Map<string, ProjectName[]>;
 }
 
 /** Projects, rules and corrections that apply to these people: the company's and their own. */
@@ -52,7 +56,13 @@ export async function loadSorting(orgId: string, memberIds: string[], fromM: num
   const owner = new Map(projects.map((p) => [p.id, p.ownerMemberId]));
   const rules = new Map<string, Rule[]>();
   const assignments = new Map<string, Assignment[]>();
+  const names = new Map<string, ProjectName[]>();
+  const stems = (list: typeof projects) =>
+    list.flatMap((p) =>
+      [...new Set([projectStem(p.name), ...ruleRows.filter((r) => r.projectId === p.id && r.field === "repo").map((r) => projectStem(r.match))])].map((stem) => ({ projectId: p.id, stem })),
+    );
   for (const id of memberIds) {
+    names.set(id, [...stems(projects.filter((p) => p.ownerMemberId === id)), ...stems(projects.filter((p) => p.ownerMemberId === null))]);
     // A person's own rules are tried before the company's when both would match.
     const mine = ruleRows.filter((r) => owner.get(r.projectId) === id);
     const shared = ruleRows.filter((r) => owner.get(r.projectId) === null);
@@ -64,7 +74,7 @@ export async function loadSorting(orgId: string, memberIds: string[], fromM: num
         .map((a) => ({ fromM: a.fromM, toM: a.toM, projectId: a.projectId })),
     );
   }
-  return { projects, rules, assignments };
+  return { projects, rules, assignments, names };
 }
 
 /**
@@ -113,7 +123,7 @@ export async function verifiedInRange(orgId: string, memberIds: string[], fromM:
     push(c.memberId, { ...blank(c.m), commits: 1, commitRepos: [c.repo], paused: paused.has(`${c.memberId}:${c.m}`) });
   }
   for (const [memberId, list] of raw) {
-    const sorted = attributeMinutes(verifyMinutes(list), sorting.rules.get(memberId) ?? [], sorting.assignments.get(memberId) ?? []);
+    const sorted = attributeMinutes(verifyMinutes(list), sorting.rules.get(memberId) ?? [], sorting.assignments.get(memberId) ?? [], { carryMinutes: 10, names: sorting.names.get(memberId) ?? [] });
     out.set(
       memberId,
       sorted
@@ -136,6 +146,8 @@ export async function verifiedInRange(orgId: string, memberIds: string[], fromM:
 export interface Usage {
   name: string;
   minutes: number;
+  /** What it was open on, most time first. */
+  children?: Usage[];
 }
 
 export interface DayReport {
@@ -152,30 +164,56 @@ export interface DayReport {
   adjustments: (typeof schema.adjustments.$inferSelect)[];
 }
 
-function usage(minutes: SortedMinute[], key: (v: SortedMinute) => string | null | undefined): Usage[] {
-  const map = new Map<string, number>();
+/** Things the system puts in front by itself; nobody works in them. */
+const SYSTEM_APPS = new Set(["loginwindow", "screensaverengine", "lockapp", "usernotificationcenter", "dock", "systemuiserver"]);
+
+function usage(minutes: SortedMinute[], key: (v: SortedMinute) => [string, string | null] | null): Usage[] {
+  const map = new Map<string, { minutes: number; children: Map<string, number> }>();
   for (const v of minutes) {
     if (!v.verified) continue;
     const k = key(v);
-    if (k) map.set(k, (map.get(k) ?? 0) + 1);
+    if (!k) continue;
+    const row = map.get(k[0]) ?? { minutes: 0, children: new Map<string, number>() };
+    row.minutes++;
+    if (k[1]) row.children.set(k[1], (row.children.get(k[1]) ?? 0) + 1);
+    map.set(k[0], row);
   }
-  return [...map.entries()].map(([name, minutes]) => ({ name, minutes })).sort((a, b) => b.minutes - a.minutes);
+  const sorted = (m: Map<string, number>) => [...m.entries()].map(([name, minutes]) => ({ name, minutes })).sort((x, y) => y.minutes - x.minutes);
+  return [...map.entries()]
+    .map(([name, row]) => ({ name, minutes: row.minutes, children: sorted(row.children) }))
+    .sort((x, y) => y.minutes - x.minutes);
 }
 
-/** The app with what it was open on: "T3 Code · tigra", "Slack · #general (Acme)". */
-function appDetail(v: SortedMinute): string | null {
-  if (!v.app) return null;
-  if (v.domain) return v.app;
-  if (v.repo) return `${v.app} · ${v.repo}`;
+/** A project and thread ("shop-web / Fix checkout") where the tool names both, else the project. */
+function workIn(v: SortedMinute): string | null {
+  if (!v.repo) return null;
+  return v.title?.startsWith(`${v.repo} / `) ? v.title : v.repo;
+}
+
+/** What a minute was on, in one line: "T3 Code · shop-web / Fix checkout", "Slack · #general". */
+export function thingLabel(v: SortedMinute): string | null {
+  const work = workIn(v);
+  if (v.app && work && !v.domain) return `${v.app} · ${work}`;
+  return contextKey(v)?.label ?? null;
+}
+
+/** The app, and what it was open on: a project and thread, a Slack channel, a document. */
+function appDetail(v: SortedMinute): [string, string | null] | null {
+  if (!v.app || SYSTEM_APPS.has(v.app.toLowerCase())) return null;
+  if (v.domain) return [v.app, v.domain];
+  const work = workIn(v);
+  if (work) return [v.app, work];
   const key = contextKey(v);
-  return key?.field === "title" ? key.label : v.app;
+  if (key?.field !== "title") return [v.app, null];
+  const prefix = `${v.app} · `;
+  return [v.app, key.label.startsWith(prefix) ? key.label.slice(prefix.length) : key.label.replace(/^Slack · /, "")];
 }
 
-/** The site with the first part of the page address: "github.com/acme/api". */
-function siteDetail(v: SortedMinute): string | null {
+/** The site, and the first part of the page address: "/acme/api". */
+function siteDetail(v: SortedMinute): [string, string | null] | null {
   if (!v.domain) return null;
   const parts = (v.path ?? "").split("/").filter(Boolean).slice(0, 2);
-  return [v.domain, ...parts].join("/");
+  return [v.domain, parts.length ? "/" + parts.join("/") : null];
 }
 
 export async function dayReport(member: Member, org: Org, day: string, reveal = false): Promise<DayReport> {

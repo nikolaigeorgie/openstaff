@@ -36,3 +36,8 @@ pub fn working_dir(_pid: i32) -> Option<String> {
 pub fn mic_in_use() -> bool {
     false
 }
+
+/// Only read on macOS; elsewhere these apps are named from their window title.
+pub fn agent_thread(_pid: i32) -> Option<(String, Option<String>)> {
+    None
+}

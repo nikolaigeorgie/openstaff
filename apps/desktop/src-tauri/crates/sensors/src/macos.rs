@@ -132,6 +132,7 @@ extern "C" {
     fn AXUIElementCreateApplication(pid: i32) -> AXUIElementRef;
     fn AXUIElementCopyAttributeValue(element: AXUIElementRef, attribute: CFStringRef, value: *mut CFTypeRef) -> i32;
     fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> i32;
+    fn AXUIElementSetAttributeValue(element: AXUIElementRef, attribute: CFStringRef, value: CFTypeRef) -> i32;
     static kAXTrustedCheckOptionPrompt: CFStringRef;
 }
 
@@ -173,6 +174,93 @@ pub fn window_title(pid: i32) -> Option<String> {
         let window = ax_copy(app.as_CFTypeRef(), "AXFocusedWindow")?;
         let title = ax_copy(window.as_CFTypeRef(), "AXTitle")?;
         title.downcast::<CFString>().map(|s| s.to_string())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Agent apps built on T3 Code keep one window title for every project. The header of the open
+// thread names the project and the thread, so that one header is read; nothing else in the
+// window is.
+
+unsafe fn ax_text(element: AXUIElementRef, name: &str) -> String {
+    ax_copy(element, name)
+        .and_then(|v| v.downcast::<CFString>())
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+unsafe fn ax_label(element: AXUIElementRef) -> String {
+    let title = ax_text(element, "AXTitle");
+    if !title.is_empty() { title } else { ax_text(element, "AXDescription") }
+}
+
+struct Walk {
+    left: u32,
+    until: std::time::Instant,
+}
+
+const BREADCRUMB: &str = "Thread breadcrumb";
+const NEW_THREAD_IN: &str = "New thread in ";
+
+unsafe fn find_breadcrumb(element: AXUIElementRef, depth: u32, walk: &mut Walk, out: &mut (Option<String>, Option<String>), inside: bool) {
+    if walk.left == 0 || depth > 40 || std::time::Instant::now() > walk.until {
+        return;
+    }
+    walk.left -= 1;
+    let mut inside = inside;
+    if inside {
+        let role = ax_text(element, "AXRole");
+        if role == "AXButton" {
+            if let Some(project) = ax_label(element).strip_prefix(NEW_THREAD_IN) {
+                out.0 = Some(project.trim().to_string());
+            }
+        } else if role == "AXHeading" {
+            let thread = ax_label(element);
+            if !thread.is_empty() {
+                out.1 = Some(thread);
+            }
+        }
+    } else if ax_text(element, "AXSubrole").starts_with("AXLandmark") {
+        let label = ax_label(element);
+        if label == BREADCRUMB {
+            inside = true;
+        } else if !label.is_empty() {
+            // The thread list, the conversation and the message box are never walked.
+            return;
+        }
+    }
+    let Some(children) = ax_copy(element, "AXChildren").and_then(|c| c.downcast::<core_foundation::array::CFArray>()) else {
+        return;
+    };
+    for child in children.iter() {
+        find_breadcrumb(*child as AXUIElementRef, depth + 1, walk, out, inside);
+        if !inside && out.0.is_some() {
+            return;
+        }
+    }
+}
+
+/// Project and thread shown in the header of an agent app's front window.
+pub fn agent_thread(pid: i32) -> Option<(String, Option<String>)> {
+    if !titles_allowed() {
+        return None;
+    }
+    unsafe {
+        let app = AXUIElementCreateApplication(pid);
+        if app.is_null() {
+            return None;
+        }
+        let app = CFType::wrap_under_create_rule(app);
+        AXUIElementSetMessagingTimeout(app.as_CFTypeRef(), 0.25);
+        // These apps only describe their window once something asks them to. The first ask
+        // may come back empty; the next one a few seconds later will not.
+        let flag = CFString::new("AXManualAccessibility");
+        AXUIElementSetAttributeValue(app.as_CFTypeRef(), flag.as_concrete_TypeRef(), CFBoolean::true_value().as_CFTypeRef());
+        let window = ax_copy(app.as_CFTypeRef(), "AXFocusedWindow")?;
+        let mut walk = Walk { left: 1500, until: std::time::Instant::now() + std::time::Duration::from_millis(400) };
+        let mut out = (None, None);
+        find_breadcrumb(window.as_CFTypeRef(), 0, &mut walk, &mut out, false);
+        out.0.map(|project| (project, out.1))
     }
 }
 

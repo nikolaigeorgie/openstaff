@@ -1,6 +1,7 @@
 "use server";
 
 import { dayOfMinute, periodAt } from "@openstaff/core";
+import { MIN_STEM, projectStem } from "@openstaff/core";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -232,7 +233,19 @@ function refresh() {
 }
 
 async function makeProject(scope: Scope, name: string, clientId?: string | null, rate?: FormDataEntryValue | null) {
-  const count = (await scopeProjects(scope)).length;
+  const existing = await scopeProjects(scope);
+  const count = existing.length;
+  // A project the system already made for the same thing is taken over, not doubled.
+  const stem = projectStem(name);
+  const found = stem.length >= MIN_STEM ? existing.find((p) => p.auto && projectStem(p.name) === stem) : undefined;
+  if (found) {
+    const [project] = await db
+      .update(schema.projects)
+      .set({ name: name.slice(0, 80), auto: false, ...(clientId ? { clientId } : {}), ...(rate ? { rateCents: cents(rate) } : {}) })
+      .where(eq(schema.projects.id, found.id))
+      .returning();
+    return project;
+  }
   const [project] = await db
     .insert(schema.projects)
     .values({
@@ -264,7 +277,7 @@ export async function updateProject(formData: FormData) {
   const color = String(formData.get("color") ?? project.color);
   await db
     .update(schema.projects)
-    .set({
+    .set({ auto: false, 
       name: String(formData.get("name") ?? "").trim().slice(0, 80) || project.name,
       clientId: client?.id ?? null,
       rateCents: cents(formData.get("rate")),
@@ -278,6 +291,15 @@ export async function deleteProject(formData: FormData) {
   const scope = await getScope();
   const project = await scopeProject(scope, formData.get("projectId"));
   if (!project) return;
+  // Its repositories must not come straight back as a new automatic project.
+  const repos = await db.select().from(schema.rules).where(and(eq(schema.rules.projectId, project.id), eq(schema.rules.field, "repo")));
+  if (repos.length > 0) {
+    const [org] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, project.orgId));
+    await db
+      .update(schema.orgs)
+      .set({ ignoredRepos: [...new Set([...(org?.ignoredRepos ?? []), ...repos.map((r) => r.match)])].slice(-500) })
+      .where(eq(schema.orgs.id, project.orgId));
+  }
   await db.delete(schema.projects).where(eq(schema.projects.id, project.id));
   refresh();
   redirect(`${scope.base}/projects`);

@@ -239,3 +239,8 @@ pub fn is_browser(_app: &str) -> bool {
 pub fn browser_url(_app: &str) -> Option<(String, bool)> {
     None
 }
+
+/// Only read on macOS; elsewhere these apps are named from their window title.
+pub fn agent_thread(_pid: i32) -> Option<(String, Option<String>)> {
+    None
+}

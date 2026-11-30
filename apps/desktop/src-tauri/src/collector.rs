@@ -98,11 +98,35 @@ fn look(sensors: &Sensors, store: &Store, with_tab: bool, last: &Option<Context>
             ctx.domain = l.domain.clone();
             ctx.path = l.path.clone();
         }
+    } else if is_agent_app(&front.app) {
+        ctx.title = sensors::window_title(&front.app, front.pid);
+        // A title like "shop-web / Fix the checkout" already names the project and the thread.
+        let named = ctx.title.as_deref().and_then(|t| t.split_once(" / ")).map(|(p, _)| p.trim().to_string());
+        if let Some(project) = named.filter(|p| !p.is_empty()) {
+            ctx.repo = Some(project);
+        } else {
+            // Otherwise the header of the open thread does. Walking the window is slow, so it
+            // is done as rarely as the browser is asked.
+            let same_app = last.as_ref().filter(|l| l.app == front.app && l.repo.is_some());
+            if with_tab || same_app.is_none() {
+                if let Some((project, thread)) = sensors::agent_thread(front.pid) {
+                    ctx.title = Some(match thread {
+                        Some(thread) => format!("{project} / {thread}"),
+                        None => project.clone(),
+                    });
+                    ctx.repo = Some(project);
+                }
+            } else if let Some(l) = same_app {
+                ctx.repo = l.repo.clone();
+                ctx.title = l.title.clone();
+            }
+        }
+        if ctx.repo.is_none() {
+            ctx.repo = sensors::working_dir(front.pid).and_then(|dir| repo_for(&dir)).or_else(|| agent_repo(store));
+        }
+        return Some(ctx);
     } else if let Some(dir) = sensors::working_dir(front.pid) {
         ctx.repo = repo_for(&dir);
-    }
-    if ctx.repo.is_none() && is_agent_app(&front.app) {
-        ctx.repo = agent_repo(store);
     }
     ctx.title = sensors::window_title(&front.app, front.pid);
     Some(ctx)
