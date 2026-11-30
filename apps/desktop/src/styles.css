@@ -72,3 +72,6 @@ ul { list-style: none; margin: 0; padding: 0; }
 .about { margin: 0; }
 .about summary { margin-bottom: 10px; }
 .about[open] summary { color: var(--text); }
+#main, #setup { display: flex; flex-direction: column; gap: 18px; }
+#setup form { margin-top: 0; }
+.row button { padding: 8px 10px; font-size: 13px; }

@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { COLORS } from "./scope";
 
 /** Folders a terminal sits in that are nobody's project. */
-const NOT_PROJECTS = new Set(["desktop", "downloads", "documents", "tmp", "temp", "scratch", "home", "src", "code", "projects", "noproject", "library", "applications"]);
+const NOT_PROJECTS = new Set(["desktop", "downloads", "documents", "tmp", "temp", "scratch", "home", "src", "code", "projects", "noproject", "library", "applications", "userdata", "users", "worktrees"]);
 
 /**
  * Makes sure every repository people work in has a project, so time is sorted before anyone

@@ -52,8 +52,13 @@ fn project_name(cwd: &str) -> String {
 /// The repository a working folder belongs to (the nearest parent holding `.git`), so work in
 /// `shop/apps/web` and `shop/apps/api` is reported as one project, "shop".
 pub fn repo_name(cwd: &str) -> Option<String> {
+    let home = dirs::home_dir();
     let mut dir = Path::new(cwd);
     loop {
+        // A home folder kept under git is still nobody's project.
+        if home.as_deref() == Some(dir) {
+            return None;
+        }
         if dir.join(".git").exists() {
             return dir.file_name().map(|n| n.to_string_lossy().to_string());
         }
@@ -273,7 +278,13 @@ impl Scanner {
             let project = self
                 .projects
                 .entry(line.cwd.clone())
-                .or_insert_with(|| repo_name(&line.cwd).unwrap_or_else(|| line.project.clone()))
+                .or_insert_with(|| {
+                    if line.cwd.is_empty() {
+                        return line.project.clone();
+                    }
+                    // A session in the home folder or a settings folder is usage, not a project.
+                    crate::collector::repo_for(&line.cwd).unwrap_or_else(|| "(no project)".to_string())
+                })
                 .clone();
             store.add_claude(line.m, &line.session, &project, line.model.as_deref(), line.prompts, tokens);
             if !line.cwd.is_empty() {

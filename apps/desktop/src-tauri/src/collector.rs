@@ -34,7 +34,7 @@ struct Minute {
 
 /// Project name for a working folder: its repository, else the folder itself. The home folder
 /// and the disk root are nobody's project.
-fn repo_for(dir: &str) -> Option<String> {
+pub(crate) fn repo_for(dir: &str) -> Option<String> {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string());
     if dir == "/" || home.as_deref() == Some(dir) {
         return None;

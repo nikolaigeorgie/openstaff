@@ -104,7 +104,7 @@ function render(s: Status) {
   $("today").textContent = hm(s.todayMinutes);
   $("state").textContent = s.paused ? "Paused. Time is not being counted." : "counted today";
   $("today").parentElement!.classList.toggle("paused", s.paused);
-  $("pause").textContent = s.paused ? "Resume tracking" : "Pause for private time";
+  $("pause").textContent = s.paused ? "Resume" : "Pause (private time)";
   $("version").textContent = `Version ${s.version}`;
   $("titles").hidden = s.titles;
   $("assist-row").hidden = !s.claudeFound;
